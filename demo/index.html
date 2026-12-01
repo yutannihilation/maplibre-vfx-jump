@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>maplibre-vfx-jump — MapLibre vfxJumpTo() × VFX-JS transitions</title>
+<style>
+  :root { --ink: #16202a; --muted: #5d6b78; --line: #d5dce3; --paper: #ffffffee; --accent: #0b6e69; }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  #map { position: fixed; inset: 0; background: #dfe6ea; }
+  /* Above the VFX-JS overlay canvas, so the controls stay sharp during a run. */
+  #panel { position: fixed; top: 12px; left: 12px; z-index: 100000; width: 268px; max-height: calc(100% - 24px);
+    overflow: auto; box-sizing: border-box; padding: 14px; background: var(--paper); border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: 0 6px 24px #0002; backdrop-filter: blur(6px); }
+  h1 { margin: 0 0 2px; font-size: 15px; }
+  p.sub { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+  h2 { margin: 12px 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
+    color: var(--ink); cursor: pointer; text-align: left; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  select { font: inherit; width: 100%; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  label.row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  label.row input[type=range] { flex: 1; accent-color: var(--accent); }
+  label.row output { width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+  #status { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px;
+    min-height: 2.8em; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <h1>vfxJumpTo() transitions</h1>
+  <p class="sub">MapLibre GL JS + VFX-JS plugin demo</p>
+
+  <h2>Transition</h2>
+  <select id="transition" aria-label="Transition"></select>
+  <label class="row">Duration
+    <input id="duration" type="range" min="0.3" max="2.5" step="0.1" value="1">
+    <output id="durationOut">1.0s</output>
+  </label>
+  <label class="row"><input id="random" type="checkbox"> Random transition per jump</label>
+
+  <h2>Jump to</h2>
+  <div class="grid" id="places"></div>
+
+  <div id="status">Loading map…</div>
+</div>
+
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
