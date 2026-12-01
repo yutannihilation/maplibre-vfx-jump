@@ -53,7 +53,7 @@ vi.mock("@vfx-js/core", async (importOriginal) => {
     };
 });
 
-import { addVfxJump, JumpEffect } from "../src/index.js";
+import { JumpEffect, VfxJumpControl } from "../src/index.js";
 
 function createFakeMap() {
     const listeners = new Map<string, Set<(...args: any[]) => void>>();
@@ -231,7 +231,7 @@ describe("JumpEffect", () => {
     });
 });
 
-describe("addVfxJump", () => {
+describe("VfxJumpControl", () => {
     let rafQueue: Array<(now: number) => void> = [];
     let rafId = 0;
 
@@ -249,6 +249,12 @@ describe("addVfxJump", () => {
             }),
         );
         vi.stubGlobal("cancelAnimationFrame", vi.fn());
+        vi.stubGlobal("document", {
+            createElement: vi.fn(() => ({
+                style: { display: "" },
+                remove: vi.fn(),
+            })),
+        });
     });
 
     afterEach(() => {
@@ -261,14 +267,19 @@ describe("addVfxJump", () => {
         next?.(now);
     }
 
-    it("attaches map.vfxJumpTo() and uses VFX.add() directly without addTransition()", () => {
+    it("implements IControl, attaches map.vfxJumpTo(), and uses VFX.add() without addTransition()", () => {
         const { map, canvas } = createFakeMap();
+        const control = new VfxJumpControl();
 
-        const handle = addVfxJump(map);
+        expect(control.vfx).toBeNull();
+        expect(control.running).toBe(false);
+
+        const container = control.onAdd(map);
+        expect(container.style.display).toBe("none");
 
         // Verify TypeScript declaration merging on MapLibreMap
         expect(typeof map.vfxJumpTo).toBe("function");
-        expect(map.vfxJumpTo).toBe(handle.jumpTo);
+        expect(control.vfx).toBe(vfxMockState.instances[0]);
 
         expect(vfxMockState.instances).toHaveLength(1);
         expect(vfxMockState.instances[0].opts).toEqual({
@@ -284,16 +295,20 @@ describe("addVfxJump", () => {
         );
         expect(vfxMockState.instances[0].addTransition).not.toHaveBeenCalled();
 
-        handle.remove();
+        control.onRemove(map);
         expect("vfxJumpTo" in map).toBe(false);
+        expect(control.vfx).toBeNull();
         expect(vfxMockState.instances[0].destroy).toHaveBeenCalledTimes(1);
+        expect(container.remove).toHaveBeenCalledTimes(1);
     });
 
-    it("throws if map.vfxJumpTo already exists", () => {
+    it("throws if added twice or if map.vfxJumpTo already exists", () => {
         const { map } = createFakeMap();
-        addVfxJump(map);
+        const control = new VfxJumpControl();
+        control.onAdd(map);
 
-        expect(() => addVfxJump(map)).toThrow(/map\.vfxJumpTo already exists/);
+        expect(() => control.onAdd(map)).toThrow(/already added to a map/);
+        expect(() => new VfxJumpControl().onAdd(map)).toThrow(/map\.vfxJumpTo already exists/);
     });
 
     it("runs hold -> idle -> animation -> end, reusing destination frame and locking interactions", async () => {
@@ -302,11 +317,12 @@ describe("addVfxJump", () => {
             render: vi.fn(),
         };
 
-        const handle = addVfxJump(map, {
+        const control = new VfxJumpControl({
             transition: customTransition,
             duration: 1.0,
             settleTimeout: 500,
         });
+        control.onAdd(map);
 
         const vfx = vfxMockState.instances[0];
         const events: string[] = [];
@@ -319,7 +335,7 @@ describe("addVfxJump", () => {
         // Let `await ready` resolve
         await Promise.resolve();
 
-        expect(handle.running).toBe(true);
+        expect(control.running).toBe(true);
         expect(events).toEqual(["start"]);
         expect(raw.scrollZoom.disable).toHaveBeenCalledTimes(1);
         expect(raw.dragRotate.disable).not.toHaveBeenCalled(); // was disabled initially
@@ -357,7 +373,7 @@ describe("addVfxJump", () => {
         flushRaf(1250);
         await jumpPromise;
 
-        expect(handle.running).toBe(false);
+        expect(control.running).toBe(false);
         expect(events).toEqual(["start", "end"]);
         expect(raw.scrollZoom.enable).toHaveBeenCalledTimes(1);
         expect(raw.dragRotate.enable).not.toHaveBeenCalled();
@@ -366,7 +382,7 @@ describe("addVfxJump", () => {
     it("cuts immediately when reducedMotion is true, duration <= 0, or transition is null", async () => {
         vfxMockState.reducedMotion = true;
         const { map, raw } = createFakeMap();
-        addVfxJump(map);
+        new VfxJumpControl().onAdd(map);
 
         await map.vfxJumpTo({ center: [0, 0], zoom: 2 });
         expect(raw.jumpTo).toHaveBeenCalledWith({ center: [0, 0], zoom: 2 }, undefined);
@@ -374,22 +390,11 @@ describe("addVfxJump", () => {
 
         vfxMockState.reducedMotion = false;
         const { map: map2, raw: raw2 } = createFakeMap();
-        addVfxJump(map2);
+        new VfxJumpControl().onAdd(map2);
 
         await map2.vfxJumpTo({ center: [1, 1], zoom: 3 }, { transition: null });
         await map2.vfxJumpTo({ center: [2, 2], zoom: 4 }, { duration: 0 });
         expect(raw2.jumpTo).toHaveBeenCalledTimes(2);
         expect(raw2.redraw).not.toHaveBeenCalled();
-    });
-
-    it("cleans up automatically when the map emits 'remove'", () => {
-        const { map, raw } = createFakeMap();
-
-        addVfxJump(map);
-        expect("vfxJumpTo" in map).toBe(true);
-
-        raw.fire("remove");
-        expect("vfxJumpTo" in map).toBe(false);
-        expect(vfxMockState.instances[0].destroy).toHaveBeenCalledTimes(1);
     });
 });

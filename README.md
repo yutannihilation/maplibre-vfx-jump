@@ -7,7 +7,7 @@ A MapLibre GL JS plugin that adds `map.vfxJumpTo()` — a `jumpTo()` with WebGL 
 Unlike `vfx.addTransition()` (which wraps DOM nodes via html-in-canvas), `maplibre-vfx-jump` registers MapLibre's `<canvas>` directly with `@vfx-js/core` using `vfx.add(canvas, { effect, overlay: true })`:
 
 - Nothing in the DOM is wrapped, moved, or hidden; the VFX-JS overlay canvas only draws during a jump.
-- On `map.vfxJumpTo()`, the plugin snapshots the current map frame into a WebGL render target, holds it on screen while `map.jumpTo()` runs underneath, and once the map emits `"idle"` (or `settleTimeout` elapses), mixes the held frame with the live map using any VFX-JS `Transition`.
+- On `map.vfxJumpTo()`, the plugin snapshots the current map frame into a WebGL render target, holds it on screen while `map.jumpTo()` runs underneath, and once the map emits `"idle"` (or `settleTimeout` elapses), captures the destination frame once and mixes the two GPU textures across animation frames without repainting MapLibre every frame.
 - MapLibre is painted (`map.redraw()`) and uploaded to VFX-JS (`vfx.update(canvas)`) in the same synchronous task, so `preserveDrawingBuffer: true` is **not** required.
 - `map.jumpTo()` itself is left untouched.
 
@@ -26,7 +26,7 @@ Requires `@vfx-js/core >= 1.7.0`.
 ```ts
 import maplibregl from "maplibre-gl";
 import { Glitch, Tile } from "@vfx-js/transitions";
-import { addVfxJump } from "maplibre-vfx-jump";
+import { VfxJumpControl } from "maplibre-vfx-jump";
 
 const map = new maplibregl.Map({
     container: "map",
@@ -35,11 +35,11 @@ const map = new maplibregl.Map({
     zoom: 11.5,
 });
 
-// Attaches map.vfxJumpTo() (defaults to Crossfade if `transition` is omitted)
-const vfxJump = addVfxJump(map, {
+// Adds map.vfxJumpTo() (defaults to Crossfade if `transition` is omitted)
+map.addControl(new VfxJumpControl({
     transition: Glitch,
     duration: 0.8,
-});
+}));
 
 // Jump using the default transition
 await map.vfxJumpTo({ center: [139.7671, 35.6812], zoom: 13 });
@@ -51,13 +51,15 @@ await map.vfxJumpTo(
 );
 ```
 
+Because `VfxJumpControl` implements MapLibre's `IControl`, it also works with `map.removeControl(control)`, automatic cleanup on `map.remove()`, and framework wrappers like `react-map-gl`'s `useControl(() => new VfxJumpControl(...))`.
+
 ### Custom transitions
 
 Any class implementing VFX-JS's `Transition` interface (including `ShaderTransition` subclasses from `@vfx-js/core` and `createGLTransition` wrappers from `@vfx-js/transitions`) works out of the box.
 
 ## API
 
-### `addVfxJump(map, options?)`
+### `new VfxJumpControl(options?)`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -67,13 +69,11 @@ Any class implementing VFX-JS's `Transition` interface (including `ShaderTransit
 | `ease` | `"smoothstep" \| "linear" \| (x: number) => number` | transition's `ease` or `"smoothstep"` | Easing function. |
 | `settleTimeout` | `number` | `2000` | Max ms to wait for MapLibre's `"idle"` event before starting the transition. |
 
-Returns a `VfxJumpHandle`:
+Instance members:
 
-- `vfx` — the underlying `VFX` instance.
-- `jumpTo(camera, transition?, eventData?)` — same function attached to `map.vfxJumpTo`.
-- `cancel()` — end any active transition immediately and reveal the live map.
+- `vfx` — the underlying `VFX` instance while attached to a map, or `null`.
 - `running` — `boolean`, whether a transition is currently holding or playing.
-- `remove()` — detach `vfxJumpTo`, cancel any active run, and destroy the VFX overlay (also called automatically on `map`'s `"remove"` event).
+- `cancel()` — end any active transition immediately and reveal the live map.
 
 ### Events
 

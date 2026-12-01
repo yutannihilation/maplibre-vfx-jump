@@ -2,7 +2,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import * as T from "@vfx-js/transitions";
-import { addVfxJump, type VfxJumpTransitionOptions } from "../src/index.js";
+import { VfxJumpControl, type VfxJumpTransitionOptions } from "../src/index.js";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -53,7 +53,8 @@ const map = new maplibregl.Map({
 map.addControl(new maplibregl.NavigationControl(), "top-right");
 
 // Adds map.vfxJumpTo(); map.jumpTo() is untouched.
-const vfxJump = addVfxJump(map, { settleTimeout: 2500 });
+const vfxJump = new VfxJumpControl({ settleTimeout: 2500 });
+map.addControl(vfxJump);
 Object.assign(window, { map, vfxJump });
 
 const transitionSelect = el<HTMLSelectElement>("transition");
@@ -106,7 +107,7 @@ let startedAt = 0;
 });
 map.once("idle", () => {
     setStatus(
-        vfxJump.vfx.reducedMotion
+        vfxJump.vfx?.reducedMotion
             ? "Reduced motion is on, so jumps cut without animating."
             : "Ready. Pick a place.",
     );

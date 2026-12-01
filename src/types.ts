@@ -2,7 +2,6 @@ import type {
     Transition,
     TransitionClass,
     TransitionEase,
-    VFX,
 } from "@vfx-js/core";
 import type { JumpToOptions, Map as MapLibreMap } from "maplibre-gl";
 
@@ -17,14 +16,14 @@ export type TransitionParamsOf<T> =
             : P
         : never;
 
-/** Transition configuration shared between plugin defaults and per-call overrides. */
+/** Transition configuration shared between control defaults and per-call overrides. */
 export type VfxJumpTransitionOptions<T extends VfxJumpTransition = VfxJumpTransition> = {
     /**
      * A VFX-JS `Transition` class (e.g. `Glitch`, `Tile` from `@vfx-js/transitions`,
      * or a custom `ShaderTransition` subclass), an instance, or `null` to skip
      * the animation and call `map.jumpTo()` directly.
      *
-     * Defaults to `Crossfade` from `@vfx-js/core` when omitted on `addVfxJump()`.
+     * Defaults to `Crossfade` from `@vfx-js/core` when omitted on `new VfxJumpControl()`.
      */
     transition?: T | null;
     /** Constructor params passed when `transition` is a class. */
@@ -35,8 +34,8 @@ export type VfxJumpTransitionOptions<T extends VfxJumpTransition = VfxJumpTransi
     ease?: TransitionEase;
 };
 
-/** Options passed to `addVfxJump(map, options)`. */
-export type AddVfxJumpOptions<T extends VfxJumpTransition = VfxJumpTransition> =
+/** Options passed to `new VfxJumpControl(options)`. */
+export type VfxJumpControlOptions<T extends VfxJumpTransition = VfxJumpTransition> =
     VfxJumpTransitionOptions<T> & {
         /**
          * Maximum time (in ms) to wait for the map to emit `"idle"` after `jumpTo()`
@@ -45,7 +44,7 @@ export type AddVfxJumpOptions<T extends VfxJumpTransition = VfxJumpTransition> =
         settleTimeout?: number;
     };
 
-/** Signature of `map.vfxJumpTo()` and `handle.jumpTo()`. */
+/** Signature of `map.vfxJumpTo()`. */
 export type VfxJumpToFn = <T extends VfxJumpTransition = VfxJumpTransition>(
     camera: JumpToOptions,
     transition?: VfxJumpTransitionOptions<T>,
@@ -56,20 +55,6 @@ export type VfxJumpToFn = <T extends VfxJumpTransition = VfxJumpTransition>(
 export type VfxJumpEvent = {
     camera: JumpToOptions;
 };
-
-/** Handle returned by `addVfxJump()`. */
-export interface VfxJumpHandle {
-    /** The dedicated `VFX` instance managing the overlay canvas. */
-    readonly vfx: VFX;
-    /** Same function attached as `map.vfxJumpTo`. */
-    readonly jumpTo: VfxJumpToFn;
-    /** End any running transition immediately and reveal the live map. */
-    cancel(): void;
-    /** Whether a transition is currently holding or animating. */
-    readonly running: boolean;
-    /** Detach `vfxJumpTo` from the map, cancel any run, and destroy the VFX overlay. */
-    remove(): void;
-}
 
 /** MapLibre map instance augmented with `vfxJumpTo()`. */
 export type MapWithVfxJump = MapLibreMap & {
