@@ -31,7 +31,9 @@ function createFakeMap() {
 
     const map = {
         getCanvas: vi.fn(() => canvas),
-        redraw: vi.fn(),
+        redraw: vi.fn(() => {
+            map.fire("render");
+        }),
         jumpTo: vi.fn(),
         triggerRepaint: vi.fn(),
         on: vi.fn((type: string, fn: (...args: any[]) => void) => {
@@ -315,11 +317,27 @@ describe("addVfxJump", () => {
         expect(raw.redraw).toHaveBeenCalledTimes(1);
         expect(instances[0].render).toHaveBeenCalledTimes(2);
 
-        // Map becomes idle -> transition starts animating
+        // Map becomes idle -> first playing frame captures destination once,
+        // subsequent frames reuse the GPU texture without calling map.redraw()
         raw.fire("idle");
-        flushRaf(200); // start = 200, x = 0
-        flushRaf(700); // x = 0.5
+        flushRaf(200); // start = 200, x = 0 -> captures destination
+        expect(raw.redraw).toHaveBeenCalledTimes(2);
+        expect(instances[0].update).toHaveBeenCalledTimes(2);
+
+        flushRaf(500); // x = 0.3 -> reuses frame
+        flushRaf(700); // x = 0.5 -> reuses frame
+        expect(raw.redraw).toHaveBeenCalledTimes(2);
+        expect(instances[0].update).toHaveBeenCalledTimes(2);
+
+        // If MapLibre actually repaints (e.g. late tile), next frame recaptures once
+        raw.fire("render");
+        flushRaf(850); // x = 0.65 -> recaptures
         expect(raw.redraw).toHaveBeenCalledTimes(3);
+        expect(instances[0].update).toHaveBeenCalledTimes(3);
+
+        flushRaf(950); // x = 0.75 -> back to reusing frame
+        expect(raw.redraw).toHaveBeenCalledTimes(3);
+        expect(instances[0].update).toHaveBeenCalledTimes(3);
 
         // Complete transition (x >= 1)
         flushRaf(1250);

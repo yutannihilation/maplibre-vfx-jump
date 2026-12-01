@@ -196,8 +196,16 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
         return cache.instance;
     }
 
-    // Paint the map now and immediately upload the fresh frame to VFX-JS in
-    // one synchronous task so `preserveDrawingBuffer: true` is not required.
+    /**
+     * Paint MapLibre and immediately upload the fresh `<canvas>` into VFX-JS in
+     * one synchronous task so `preserveDrawingBuffer: true` is not required.
+     *
+     * Note: this is intentionally expensive — `map.redraw()` re-renders the
+     * entire MapLibre scene, and `vfx.update(canvas)` reallocates and re-uploads
+     * the GPU texture for the canvas. Call it only when the map frame has
+     * actually changed (initial snapshot, destination settle, or a real MapLibre
+     * repaint), NOT on every `requestAnimationFrame`.
+     */
     function captureAndRender(): void {
         map.redraw?.();
         void vfx.update(canvas);
@@ -221,11 +229,40 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
             let raf = 0;
             let start: number | null = null;
             let playing = false;
+            // Frame-reuse strategy for high frame rates during transitions:
+            //
+            // In `@vfx-js/core`, `<canvas>` elements are NOT automatically
+            // re-uploaded on `vfx.render()` (unlike `<video>` / GIFs); the
+            // uploaded `srcTexture` stays resident on the GPU until
+            // `vfx.update(canvas)` is explicitly called.
+            //
+            // Because MapLibre's camera is stationary during a `jumpTo()`
+            // transition (interactions are locked and we wait for `"idle"`),
+            // we only capture the destination frame once when playback begins
+            // (`needsCapture = true`), and reuse that GPU texture across all
+            // subsequent animation frames by calling `vfx.render()` alone.
+            //
+            // If MapLibre genuinely repaints mid-transition (e.g. a late tile
+            // arrives after `settleTimeout`, a resize occurs, or an animated
+            // layer ticks), `onMapRender` marks `needsCapture = true` so the
+            // next frame picks up the new pixels. `capturing` guards against
+            // re-entrancy because `map.redraw()` inside `captureAndRender()`
+            // fires `"render"` synchronously.
+            let needsCapture = false;
+            let capturing = false;
             let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
             const onIdle = () => {
                 clearSettle();
                 playing = true;
+                // Capture the settled destination view on the first playing frame.
+                needsCapture = true;
+            };
+
+            const onMapRender = () => {
+                if (playing && !capturing) {
+                    needsCapture = true;
+                }
             };
 
             const clearSettle = () => {
@@ -239,6 +276,7 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
             const finish = () => {
                 cancelAnimationFrame(raf);
                 clearSettle();
+                map.off("render", onMapRender);
                 if (finishCurrent === finish) {
                     finishCurrent = null;
                 }
@@ -258,6 +296,7 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
 
             settleTimer = setTimeout(onIdle, settleTimeout);
             map.on("idle", onIdle);
+            map.on("render", onMapRender);
             map.triggerRepaint();
 
             const frame = (now: number) => {
@@ -275,7 +314,18 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
                         return;
                     }
                     effect.setProgress(x);
-                    captureAndRender();
+                    if (needsCapture) {
+                        needsCapture = false;
+                        capturing = true;
+                        try {
+                            captureAndRender();
+                        } finally {
+                            capturing = false;
+                        }
+                    } else {
+                        // Reuse the already-uploaded destination texture on GPU.
+                        vfx.render();
+                    }
                 }
                 raf = requestAnimationFrame(frame);
             };
