@@ -4,12 +4,55 @@ import type {
     EffectTexture,
     Transition,
     TransitionEffectContext,
-    VFX,
     VFXOpts,
     VFXProps,
 } from "@vfx-js/core";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const vfxMockState = vi.hoisted(() => ({
+    reducedMotion: false,
+    instances: [] as Array<{
+        opts: VFXOpts | undefined;
+        added: Array<{ element: HTMLElement; props: VFXProps }>;
+        reducedMotion: boolean;
+        add: ReturnType<typeof vi.fn>;
+        addTransition: ReturnType<typeof vi.fn>;
+        update: ReturnType<typeof vi.fn>;
+        render: ReturnType<typeof vi.fn>;
+        destroy: ReturnType<typeof vi.fn>;
+    }>,
+}));
+
+vi.mock("@vfx-js/core", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@vfx-js/core")>();
+
+    class MockVFX {
+        opts: VFXOpts | undefined;
+        added: Array<{ element: HTMLElement; props: VFXProps }> = [];
+        reducedMotion = vfxMockState.reducedMotion;
+        add = vi.fn(async (element: HTMLElement, props: VFXProps) => {
+            this.added.push({ element, props });
+        });
+        addTransition = vi.fn(() => {
+            throw new Error("addTransition must not be called");
+        });
+        update = vi.fn(async () => {});
+        render = vi.fn();
+        destroy = vi.fn();
+
+        constructor(options?: VFXOpts) {
+            this.opts = options;
+            vfxMockState.instances.push(this);
+        }
+    }
+
+    return {
+        ...actual,
+        VFX: MockVFX,
+    };
+});
+
 import { addVfxJump, JumpEffect } from "../src/index.js";
 
 function createFakeMap() {
@@ -71,35 +114,6 @@ function createFakeMap() {
         map: map as unknown as MapLibreMap,
         raw: map,
         canvas,
-    };
-}
-
-function createFakeVFXClass(opts: { reducedMotion?: boolean } = {}) {
-    const instances: FakeVFX[] = [];
-
-    class FakeVFX {
-        opts: VFXOpts | undefined;
-        added: Array<{ element: HTMLElement; props: VFXProps }> = [];
-        reducedMotion = opts.reducedMotion ?? false;
-        add = vi.fn(async (element: HTMLElement, props: VFXProps) => {
-            this.added.push({ element, props });
-        });
-        addTransition = vi.fn(() => {
-            throw new Error("addTransition must not be called");
-        });
-        update = vi.fn(async () => {});
-        render = vi.fn();
-        destroy = vi.fn();
-
-        constructor(options?: VFXOpts) {
-            this.opts = options;
-            instances.push(this);
-        }
-    }
-
-    return {
-        VFXClass: FakeVFX as unknown as typeof VFX,
-        instances,
     };
 }
 
@@ -181,7 +195,7 @@ describe("JumpEffect", () => {
         expect(ctx.blit).not.toHaveBeenCalled();
 
         const onCut = vi.fn();
-        effect.hold(transition, { reverse: true, duration: 1 }, "linear", onCut);
+        effect.hold(transition, { reverse: false, duration: 1 }, "linear", onCut);
         expect(effect.holding).toBe(true);
 
         // First render takes snapshot and passes holding=true
@@ -189,8 +203,8 @@ describe("JumpEffect", () => {
         expect(renderTargets).toHaveLength(1);
         expect(ctx.blit).toHaveBeenCalledWith(src, expect.anything());
         expect(transition.init).toHaveBeenCalledTimes(1);
-        expect(transition.start).toHaveBeenCalledWith({ reverse: true, duration: 1 });
-        expect(rendered[0]).toEqual({ holding: true, t: 0, x: 0, reverse: true });
+        expect(transition.start).toHaveBeenCalledWith({ reverse: false, duration: 1 });
+        expect(rendered[0]).toEqual({ holding: true, t: 0, x: 0, reverse: false });
 
         // Update is skipped while holding
         effect.update(ctx);
@@ -202,7 +216,7 @@ describe("JumpEffect", () => {
         effect.update(ctx);
         effect.render(ctx);
         expect(updated).toEqual([0.5]);
-        expect(rendered[1]).toEqual({ holding: false, t: 0.5, x: 0.5, reverse: true });
+        expect(rendered[1]).toEqual({ holding: false, t: 0.5, x: 0.5, reverse: false });
 
         // Calling cut() invokes onCut
         const lastCtx = (transition.render as ReturnType<typeof vi.fn>).mock.calls[1][0] as TransitionEffectContext;
@@ -222,6 +236,8 @@ describe("addVfxJump", () => {
     let rafId = 0;
 
     beforeEach(() => {
+        vfxMockState.reducedMotion = false;
+        vfxMockState.instances.length = 0;
         vi.useFakeTimers();
         rafQueue = [];
         rafId = 0;
@@ -247,54 +263,52 @@ describe("addVfxJump", () => {
 
     it("attaches map.vfxJumpTo() and uses VFX.add() directly without addTransition()", () => {
         const { map, canvas } = createFakeMap();
-        const { VFXClass, instances } = createFakeVFXClass();
 
-        const handle = addVfxJump(map, { VFX: VFXClass });
+        const handle = addVfxJump(map);
 
         // Verify TypeScript declaration merging on MapLibreMap
         expect(typeof map.vfxJumpTo).toBe("function");
         expect(map.vfxJumpTo).toBe(handle.jumpTo);
 
-        expect(instances).toHaveLength(1);
-        expect(instances[0].opts).toEqual({ autoplay: false, scrollPadding: false });
-        expect(instances[0].add).toHaveBeenCalledWith(
+        expect(vfxMockState.instances).toHaveLength(1);
+        expect(vfxMockState.instances[0].opts).toEqual({
+            autoplay: false,
+            scrollPadding: false,
+        });
+        expect(vfxMockState.instances[0].add).toHaveBeenCalledWith(
             canvas,
             expect.objectContaining({
                 effect: expect.any(JumpEffect),
                 overlay: true,
             }),
         );
-        expect(instances[0].addTransition).not.toHaveBeenCalled();
+        expect(vfxMockState.instances[0].addTransition).not.toHaveBeenCalled();
 
         handle.remove();
         expect("vfxJumpTo" in map).toBe(false);
-        expect(instances[0].destroy).toHaveBeenCalledTimes(1);
+        expect(vfxMockState.instances[0].destroy).toHaveBeenCalledTimes(1);
     });
 
-    it("throws if methodName already exists on map", () => {
+    it("throws if map.vfxJumpTo already exists", () => {
         const { map } = createFakeMap();
-        const { VFXClass } = createFakeVFXClass();
-        addVfxJump(map, { VFX: VFXClass });
+        addVfxJump(map);
 
-        expect(() => addVfxJump(map, { VFX: VFXClass })).toThrow(
-            /map\.vfxJumpTo already exists/,
-        );
+        expect(() => addVfxJump(map)).toThrow(/map\.vfxJumpTo already exists/);
     });
 
-    it("runs hold -> idle -> animation -> end, locking only enabled interactions", async () => {
+    it("runs hold -> idle -> animation -> end, reusing destination frame and locking interactions", async () => {
         const { map, raw } = createFakeMap();
-        const { VFXClass, instances } = createFakeVFXClass();
         const customTransition: Transition = {
             render: vi.fn(),
         };
 
         const handle = addVfxJump(map, {
-            VFX: VFXClass,
             transition: customTransition,
             duration: 1.0,
             settleTimeout: 500,
         });
 
+        const vfx = vfxMockState.instances[0];
         const events: string[] = [];
         raw.on("vfxjumpstart", () => events.push("start"));
         raw.on("vfxjumpend", () => events.push("end"));
@@ -315,29 +329,29 @@ describe("addVfxJump", () => {
         // While waiting for idle, rAF renders the held frame without calling redraw
         flushRaf(100);
         expect(raw.redraw).toHaveBeenCalledTimes(1);
-        expect(instances[0].render).toHaveBeenCalledTimes(2);
+        expect(vfx.render).toHaveBeenCalledTimes(2);
 
         // Map becomes idle -> first playing frame captures destination once,
         // subsequent frames reuse the GPU texture without calling map.redraw()
         raw.fire("idle");
         flushRaf(200); // start = 200, x = 0 -> captures destination
         expect(raw.redraw).toHaveBeenCalledTimes(2);
-        expect(instances[0].update).toHaveBeenCalledTimes(2);
+        expect(vfx.update).toHaveBeenCalledTimes(2);
 
         flushRaf(500); // x = 0.3 -> reuses frame
         flushRaf(700); // x = 0.5 -> reuses frame
         expect(raw.redraw).toHaveBeenCalledTimes(2);
-        expect(instances[0].update).toHaveBeenCalledTimes(2);
+        expect(vfx.update).toHaveBeenCalledTimes(2);
 
         // If MapLibre actually repaints (e.g. late tile), next frame recaptures once
         raw.fire("render");
         flushRaf(850); // x = 0.65 -> recaptures
         expect(raw.redraw).toHaveBeenCalledTimes(3);
-        expect(instances[0].update).toHaveBeenCalledTimes(3);
+        expect(vfx.update).toHaveBeenCalledTimes(3);
 
         flushRaf(950); // x = 0.75 -> back to reusing frame
         expect(raw.redraw).toHaveBeenCalledTimes(3);
-        expect(instances[0].update).toHaveBeenCalledTimes(3);
+        expect(vfx.update).toHaveBeenCalledTimes(3);
 
         // Complete transition (x >= 1)
         flushRaf(1250);
@@ -350,17 +364,17 @@ describe("addVfxJump", () => {
     });
 
     it("cuts immediately when reducedMotion is true, duration <= 0, or transition is null", async () => {
+        vfxMockState.reducedMotion = true;
         const { map, raw } = createFakeMap();
-        const { VFXClass } = createFakeVFXClass({ reducedMotion: true });
-        addVfxJump(map, { VFX: VFXClass });
+        addVfxJump(map);
 
         await map.vfxJumpTo({ center: [0, 0], zoom: 2 });
         expect(raw.jumpTo).toHaveBeenCalledWith({ center: [0, 0], zoom: 2 }, undefined);
         expect(raw.redraw).not.toHaveBeenCalled();
 
+        vfxMockState.reducedMotion = false;
         const { map: map2, raw: raw2 } = createFakeMap();
-        const { VFXClass: VFXClass2 } = createFakeVFXClass({ reducedMotion: false });
-        addVfxJump(map2, { VFX: VFXClass2 });
+        addVfxJump(map2);
 
         await map2.vfxJumpTo({ center: [1, 1], zoom: 3 }, { transition: null });
         await map2.vfxJumpTo({ center: [2, 2], zoom: 4 }, { duration: 0 });
@@ -370,13 +384,12 @@ describe("addVfxJump", () => {
 
     it("cleans up automatically when the map emits 'remove'", () => {
         const { map, raw } = createFakeMap();
-        const { VFXClass, instances } = createFakeVFXClass();
 
-        addVfxJump(map, { VFX: VFXClass });
+        addVfxJump(map);
         expect("vfxJumpTo" in map).toBe(true);
 
         raw.fire("remove");
         expect("vfxJumpTo" in map).toBe(false);
-        expect(instances[0].destroy).toHaveBeenCalledTimes(1);
+        expect(vfxMockState.instances[0].destroy).toHaveBeenCalledTimes(1);
     });
 });

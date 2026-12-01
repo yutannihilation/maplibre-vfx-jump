@@ -65,12 +65,7 @@ Any class implementing VFX-JS's `Transition` interface (including `ShaderTransit
 | `params` | `object` | `undefined` | Constructor params when `transition` is a class. |
 | `duration` | `number` | `0.8` | Animation duration in seconds (`0` cuts immediately). |
 | `ease` | `"smoothstep" \| "linear" \| (x: number) => number` | transition's `ease` or `"smoothstep"` | Easing function. |
-| `reverse` | `boolean` | `false` | Play backwards with old and new views swapped. |
 | `settleTimeout` | `number` | `2000` | Max ms to wait for MapLibre's `"idle"` event before starting the transition. |
-| `lockInteraction` | `boolean` | `true` | Disable enabled map interactions while a transition runs. |
-| `methodName` | `string \| false` | `"vfxJumpTo"` | Method name added to `map` (`false` skips attaching to `map`). |
-| `vfxOptions` | `VFXOpts` | `{}` | Extra options passed to `new VFX(...)` (merged over `{ autoplay: false, scrollPadding: false }`). |
-| `VFX` | `typeof VFX` | `VFX` from `@vfx-js/core` | Optional `VFX` constructor override. |
 
 Returns a `VfxJumpHandle`:
 

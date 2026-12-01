@@ -3,7 +3,6 @@ import type {
     TransitionClass,
     TransitionEase,
     VFX,
-    VFXOpts,
 } from "@vfx-js/core";
 import type { JumpToOptions, Map as MapLibreMap } from "maplibre-gl";
 
@@ -34,38 +33,16 @@ export type VfxJumpTransitionOptions<T extends VfxJumpTransition = VfxJumpTransi
     duration?: number;
     /** Easing curve (`"smoothstep"`, `"linear"`, or `(x: number) => number`). */
     ease?: TransitionEase;
-    /** Play backwards with old and new views swapped. (Default: `false`) */
-    reverse?: boolean;
 };
 
 /** Options passed to `addVfxJump(map, options)`. */
 export type AddVfxJumpOptions<T extends VfxJumpTransition = VfxJumpTransition> =
     VfxJumpTransitionOptions<T> & {
         /**
-         * Optional `VFX` constructor override. Defaults to `VFX` imported from `@vfx-js/core`.
-         */
-        VFX?: typeof VFX;
-        /**
-         * Extra options forwarded to `new VFX(...)`.
-         * Merged with `{ autoplay: false, scrollPadding: false }`.
-         */
-        vfxOptions?: VFXOpts;
-        /**
          * Maximum time (in ms) to wait for the map to emit `"idle"` after `jumpTo()`
          * before starting the shader transition. (Default: `2000`)
          */
         settleTimeout?: number;
-        /**
-         * Temporarily disable map pan/zoom/rotate interactions while a transition runs.
-         * (Default: `true`)
-         */
-        lockInteraction?: boolean;
-        /**
-         * Name of the method attached to the map instance.
-         * Set to `false` or `""` to avoid mutating the map instance.
-         * (Default: `"vfxJumpTo"`)
-         */
-        methodName?: string | false;
     };
 
 /** Signature of `map.vfxJumpTo()` and `handle.jumpTo()`. */

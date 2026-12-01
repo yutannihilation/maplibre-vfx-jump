@@ -1,6 +1,6 @@
 import {
     Crossfade,
-    VFX as DefaultVFX,
+    VFX,
     type Transition,
     type TransitionClass,
     type TransitionEase,
@@ -41,10 +41,7 @@ declare module "maplibre-gl" {
 const DEFAULTS = {
     transition: Crossfade as VfxJumpTransition | null,
     duration: 0.8,
-    reverse: false,
     settleTimeout: 2000,
-    lockInteraction: true,
-    methodName: "vfxJumpTo" as string | false,
 };
 
 const INTERACTIONS = [
@@ -81,7 +78,6 @@ type ResolvedSpec = {
     params: unknown;
     duration: number;
     ease: TransitionEase | undefined;
-    reverse: boolean;
 };
 
 type CachedTransition = {
@@ -127,32 +123,21 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
     map: MapLibreMap,
     options: AddVfxJumpOptions<T> = {},
 ): VfxJumpHandle {
-    const {
-        VFX: VFXClass = DefaultVFX,
-        vfxOptions,
-        settleTimeout,
-        lockInteraction,
-        methodName,
-        ...defaultSpec
-    } = {
+    const { settleTimeout, ...defaultSpec } = {
         ...DEFAULTS,
         ...options,
     };
 
-    if (typeof VFXClass !== "function") {
-        throw new TypeError("addVfxJump: `VFX` must be a constructor from @vfx-js/core.");
-    }
-    if (methodName && methodName in map) {
-        throw new Error(`addVfxJump: map.${methodName} already exists.`);
+    if ("vfxJumpTo" in (map as object)) {
+        throw new Error("addVfxJump: map.vfxJumpTo already exists.");
     }
 
     const canvas = map.getCanvas();
     // Dedicated VFX instance: manually driven so we paint MapLibre and upload
     // the drawing buffer in the same synchronous task.
-    const vfx = new VFXClass({
+    const vfx = new VFX({
         autoplay: false,
         scrollPadding: false,
-        ...vfxOptions,
     });
     const effect = new JumpEffect();
     // `overlay: true` keeps the live MapLibre canvas visible underneath.
@@ -165,7 +150,7 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
     let removed = false;
 
     function lock(): void {
-        if (!lockInteraction || locked) {
+        if (locked) {
             return;
         }
         locked = INTERACTIONS.filter((name) => map[name]?.isEnabled());
@@ -222,7 +207,7 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
         return new Promise<void>((resolve) => {
             const durationMs = spec.duration * 1000;
             const run: TransitionRun = {
-                reverse: spec.reverse,
+                reverse: false,
                 duration: spec.duration,
             };
 
@@ -348,7 +333,6 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
             params: defaultSpec.params,
             duration: defaultSpec.duration,
             ease: defaultSpec.ease,
-            reverse: defaultSpec.reverse,
             ...transition,
         };
 
@@ -384,9 +368,7 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
         }
     };
 
-    if (methodName) {
-        (map as unknown as Record<string, unknown>)[methodName] = vfxJumpTo;
-    }
+    map.vfxJumpTo = vfxJumpTo;
 
     function cancel(): void {
         seq++;
@@ -405,9 +387,7 @@ export function addVfxJump<T extends VfxJumpTransition = typeof Crossfade>(
         removed = true;
         map.off("remove", remove);
         cancel();
-        if (methodName) {
-            delete (map as unknown as Record<string, unknown>)[methodName];
-        }
+        delete (map as Partial<MapLibreMap>).vfxJumpTo;
         vfx.destroy();
     };
 
