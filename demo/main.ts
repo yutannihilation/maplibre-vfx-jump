@@ -1,32 +1,48 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { VFX } from "@vfx-js/core";
+import { HoloEffect } from "@vfx-js/effects";
 import * as T from "@vfx-js/transitions";
 import { VfxJumpControl, type VfxJumpTransitionOptions } from "../src/index.js";
+import { CrtGlitchEffect, glitchAtRandom } from "./crt-glitch.js";
 
 maplibregl.setWorkerUrl(workerUrl);
 
-const TRANSITIONS: Record<string, VfxJumpTransitionOptions<any> | null> = {
-    Crossfade: { transition: T.Crossfade },
-    "Zoom blur": { transition: T.ZoomBlur },
-    Crosszoom: { transition: T.Crosszoom },
-    "Lens distortion": { transition: T.LensDistortion },
-    "Hex tiles": { transition: T.Tile, params: { shape: "hex", count: 14 } },
-    "Square tiles, sweep": {
-        transition: T.Tile,
-        params: { shape: "square", direction: "right", count: 16 },
+/** Time the map rests on a place before the next automatic jump. */
+const INTERVAL_MS = 4500;
+
+type Preset = { spec: VfxJumpTransitionOptions<any>; code: string };
+
+const TRANSITIONS: Record<string, Preset> = {
+    Crossfade: { spec: { transition: T.Crossfade }, code: "Crossfade" },
+    "Zoom blur": { spec: { transition: T.ZoomBlur }, code: "ZoomBlur" },
+    Crosszoom: { spec: { transition: T.Crosszoom }, code: "Crosszoom" },
+    "Lens distortion": { spec: { transition: T.LensDistortion }, code: "LensDistortion" },
+    "Hex tiles": {
+        spec: { transition: T.Tile, params: { shape: "hex", count: 14 } },
+        code: 'Tile, params: { shape: "hex", count: 14 }',
     },
-    "Pixel scan": { transition: T.PixelScan, params: { direction: "center" } },
-    "Pixel stretch": { transition: T.PixelStretch },
-    Pixelsort: { transition: T.Pixelsort },
-    "Slit scan": { transition: T.SlitScan },
-    Glitch: { transition: T.Glitch },
-    "Glitch slide": { transition: T.GlitchSlide },
-    Datamosh: { transition: T.Datamosh },
-    "JPEG glitch": { transition: T.JpegGlitch },
-    "Distort fade": { transition: T.DistortFade },
-    Swipe: { transition: T.Swipe, params: { direction: "left" } },
-    "None (plain jumpTo)": null,
+    "Square tiles, sweep": {
+        spec: { transition: T.Tile, params: { shape: "square", direction: "right", count: 16 } },
+        code: 'Tile, params: { shape: "square", direction: "right", count: 16 }',
+    },
+    "Pixel scan": {
+        spec: { transition: T.PixelScan, params: { direction: "center" } },
+        code: 'PixelScan, params: { direction: "center" }',
+    },
+    "Pixel stretch": { spec: { transition: T.PixelStretch }, code: "PixelStretch" },
+    Pixelsort: { spec: { transition: T.Pixelsort }, code: "Pixelsort" },
+    "Slit scan": { spec: { transition: T.SlitScan }, code: "SlitScan" },
+    Glitch: { spec: { transition: T.Glitch }, code: "Glitch" },
+    "Glitch slide": { spec: { transition: T.GlitchSlide }, code: "GlitchSlide" },
+    Datamosh: { spec: { transition: T.Datamosh }, code: "Datamosh" },
+    "JPEG glitch": { spec: { transition: T.JpegGlitch }, code: "JpegGlitch" },
+    "Distort fade": { spec: { transition: T.DistortFade }, code: "DistortFade" },
+    Swipe: {
+        spec: { transition: T.Swipe, params: { direction: "left" } },
+        code: 'Swipe, params: { direction: "left" }',
+    },
 };
 
 const PLACES: Record<string, maplibregl.JumpToOptions> = {
@@ -36,18 +52,92 @@ const PLACES: Record<string, maplibregl.JumpToOptions> = {
     "New York": { center: [-74.006, 40.7128], zoom: 13.5, pitch: 60, bearing: 30 },
     Cairo: { center: [31.2357, 30.0444], zoom: 11, pitch: 0, bearing: 0 },
     "Rio de Janeiro": { center: [-43.1964, -22.9083], zoom: 11.5, pitch: 40, bearing: 160 },
+    Venice: { center: [12.3359, 45.4371], zoom: 13.2, pitch: 0, bearing: 0 },
+    Sydney: { center: [151.2153, -33.8568], zoom: 13, pitch: 45, bearing: -60 },
+    "San Francisco": { center: [-122.4376, 37.7577], zoom: 11.8, pitch: 30, bearing: 20 },
+    Istanbul: { center: [28.9784, 41.0082], zoom: 11.5, pitch: 0, bearing: 0 },
     Europe: { center: [10, 50], zoom: 3.5, pitch: 0, bearing: 0 },
     World: { center: [20, 20], zoom: 1.3, pitch: 0, bearing: 0 },
 };
 
 const el = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
-const setStatus = (text: string) => {
-    el("status").textContent = text;
-};
+
+/** A random key of `record` other than `current`. */
+function pickOther<V>(record: Record<string, V>, current: string): string {
+    const names = Object.keys(record).filter((name) => name !== current);
+    return names[Math.floor(Math.random() * names.length)];
+}
+
+// --- Logo: HTML text drawn as holographic foil ---------------------------------
+
+/** Where the letters "vfx" are in the logo, as `CrtGlitchEffect`'s `rect`. */
+function vfxLettersRect(): [number, number, number, number] {
+    const logo = el("logo").getBoundingClientRect();
+    const letters = el("logo-vfx").getBoundingClientRect();
+    // The inline box of the letters is taller than the line and reaches into the row above,
+    // so the line's own box gives the vertical extent.
+    const line = el("logo-vfx").parentElement!.getBoundingClientRect();
+    return [
+        (letters.left - logo.left) / logo.width,
+        (logo.bottom - line.bottom) / logo.height,
+        (letters.right - logo.left) / logo.width,
+        (logo.bottom - line.top) / logo.height,
+    ];
+}
+
+async function startLogo(): Promise<void> {
+    await document.fonts.ready;
+    // `new VFX()` throws without WebGL; the CSS gradient logo stays in that case.
+    const vfx = new VFX();
+    const holo = new HoloEffect({
+        holo: [
+            HoloEffect.looks.card,
+            {
+                material: "prism",
+                background: "#07080c",
+                pointer: "tilt",
+                tiltRange: 22,
+                wobble: true,
+                wobbleAmp: 12,
+            },
+        ],
+        ink: 0.25,
+    });
+    // The letters "vfx" glitch before the foil is drawn from them, so the tear follows the tilting card.
+    const glitch = new CrtGlitchEffect({ rect: vfxLettersRect() });
+    addEventListener("resize", () => {
+        glitch.params.rect = vfxLettersRect();
+    });
+    await vfx.add(el("logo"), { effect: [glitch, holo] });
+    glitchAtRandom(glitch, { gap: [2500, 8000], duration: [500, 1300] });
+}
+
+startLogo().catch((error: unknown) => {
+    console.warn("Holo logo is unavailable:", error);
+});
+
+// --- Backdrop: a CRT glitch behind the page, now and then ------------------------
+
+async function startBackdrop(): Promise<void> {
+    // Its own canvas, behind the page content.
+    const vfx = new VFX({ zIndex: -1, pixelRatio: 1 });
+    const glitch = new CrtGlitchEffect({ fill: true });
+    await vfx.add(el("backdrop"), { effect: glitch });
+    // Rare and brief: it should be noticed, not watched.
+    glitchAtRandom(glitch, { gap: [9000, 22000], duration: [110, 320] });
+}
+
+startBackdrop().catch((error: unknown) => {
+    console.warn("Backdrop effect is unavailable:", error);
+});
+
+// --- Demo: jump to a random place with a random transition ----------------------
 
 const map = new maplibregl.Map({
     container: "map",
     style: "https://tiles.openfreemap.org/styles/liberty",
+    // The map sits in a scrolling page: wheel and one-finger drags scroll the page.
+    cooperativeGestures: true,
     ...PLACES.Sapporo,
 });
 map.addControl(new maplibregl.NavigationControl(), "top-right");
@@ -55,60 +145,132 @@ map.addControl(new maplibregl.NavigationControl(), "top-right");
 // Adds map.vfxJumpTo(); map.jumpTo() is untouched.
 const vfxJump = new VfxJumpControl({ settleTimeout: 2500 });
 map.addControl(vfxJump);
-Object.assign(window, { map, vfxJump });
 
-const transitionSelect = el<HTMLSelectElement>("transition");
-const durationInput = el<HTMLInputElement>("duration");
-const durationOut = el<HTMLOutputElement>("durationOut");
-const randomCheckbox = el<HTMLInputElement>("random");
+const stage = el("map");
+const hudPlace = el("hud-place");
+const hudTransition = el("hud-transition");
+const hudCode = el("hud-code");
+const progress = el("progress");
+const toggle = el<HTMLButtonElement>("toggle");
+const jumpNow = el<HTMLButtonElement>("jump-now");
 
-for (const name of Object.keys(TRANSITIONS)) {
-    transitionSelect.add(new Option(name, name));
-}
-transitionSelect.value = "Hex tiles";
-durationInput.addEventListener("input", () => {
-    durationOut.textContent = `${Number(durationInput.value).toFixed(1)}s`;
-});
+progress.parentElement!.style.setProperty("--interval", `${INTERVAL_MS}ms`);
 
-function currentSpec(): VfxJumpTransitionOptions<any> | null {
-    let name = transitionSelect.value;
-    if (randomCheckbox.checked) {
-        const names = Object.keys(TRANSITIONS).filter((n) => TRANSITIONS[n]);
-        name = names[Math.floor(Math.random() * names.length)];
-        transitionSelect.value = name;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Do not move the map on its own for people who asked for less motion.
+let paused = reducedMotion;
+let inView = false;
+let loaded = false;
+let jumping = false;
+let place = "Sapporo";
+let transition = "";
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function restartProgress(run: boolean): void {
+    progress.classList.remove("run");
+    if (run) {
+        // Reading layout restarts the CSS animation.
+        void progress.offsetWidth;
+        progress.classList.add("run");
     }
-    const spec = TRANSITIONS[name];
-    return spec ? { ...spec, duration: Number(durationInput.value) } : null;
 }
 
-const placesContainer = el("places");
-for (const [name, camera] of Object.entries(PLACES)) {
-    const button = document.createElement("button");
-    button.textContent = name;
-    button.addEventListener("click", () => {
-        const spec = currentSpec();
-        if (spec) {
-            void map.vfxJumpTo(camera, spec);
-        } else {
-            map.jumpTo(camera);
-        }
-    });
-    placesContainer.append(button);
+function schedule(): void {
+    clearTimeout(timer);
+    const waiting = loaded && !jumping && !paused && inView && !document.hidden;
+    restartProgress(waiting);
+    if (waiting) {
+        timer = setTimeout(() => void jump(), INTERVAL_MS);
+    }
 }
 
-let startedAt = 0;
-(map as any).on("vfxjumpstart", () => {
-    startedAt = performance.now();
-    setStatus("Waiting for the destination to render…");
+async function jump(): Promise<void> {
+    if (!loaded || jumping) {
+        return;
+    }
+    clearTimeout(timer);
+    restartProgress(false);
+    jumping = true;
+    place = pickOther(PLACES, place);
+    transition = pickOther(TRANSITIONS, transition);
+    const { spec, code } = TRANSITIONS[transition];
+    const camera = PLACES[place];
+
+    hudPlace.textContent = place;
+    hudTransition.textContent = transition;
+    hudCode.textContent =
+        `// ${place}\n` +
+        `await map.vfxJumpTo(\n` +
+        `    { center: [${(camera.center as number[]).join(", ")}], zoom: ${camera.zoom}, pitch: ${camera.pitch}, bearing: ${camera.bearing} },\n` +
+        `    { transition: ${code}, duration: 1.2 },\n` +
+        `);`;
+    highlight(hudCode);
+
+    try {
+        await map.vfxJumpTo(camera, { ...spec, duration: 1.2 });
+    } finally {
+        jumping = false;
+        schedule();
+    }
+}
+
+toggle.textContent = paused ? "Play" : "Pause";
+toggle.addEventListener("click", () => {
+    paused = !paused;
+    toggle.textContent = paused ? "Play" : "Pause";
+    schedule();
 });
-(map as any).on("vfxjumpend", () => {
-    const total = ((performance.now() - startedAt) / 1000).toFixed(2);
-    setStatus(`Done in ${total}s (tile wait + animation).`);
-});
+jumpNow.addEventListener("click", () => void jump());
+
+new IntersectionObserver(
+    ([entry]) => {
+        inView = entry.isIntersecting;
+        schedule();
+    },
+    { threshold: 0.35 },
+).observe(stage);
+document.addEventListener("visibilitychange", schedule);
+
 map.once("idle", () => {
-    setStatus(
-        vfxJump.vfx?.reducedMotion
-            ? "Reduced motion is on, so jumps cut without animating."
-            : "Ready. Pick a place.",
-    );
+    loaded = true;
+    schedule();
 });
+
+// --- Code blocks ---------------------------------------------------------------
+
+const TOKEN =
+    /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b(import|from|const|new|await)\b|(-?\b\d+(?:\.\d+)?\b)/gm;
+const TOKEN_CLASSES = ["tok-c", "tok-s", "tok-k", "tok-n"];
+
+function highlight(code: HTMLElement): void {
+    const source = code.textContent ?? "";
+    const nodes: (string | Node)[] = [];
+    let last = 0;
+    for (const match of source.matchAll(TOKEN)) {
+        nodes.push(source.slice(last, match.index));
+        const span = document.createElement("span");
+        span.className = TOKEN_CLASSES[match.slice(1).findIndex((group) => group !== undefined)];
+        span.textContent = match[0];
+        nodes.push(span);
+        last = match.index + match[0].length;
+    }
+    nodes.push(source.slice(last));
+    code.replaceChildren(...nodes);
+}
+
+document.querySelectorAll<HTMLElement>("code[data-highlight]").forEach(highlight);
+
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-copy]")) {
+    button.addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(el(button.dataset.copy!).textContent ?? "");
+        } catch {
+            // Clipboard access was refused; leave the label as it is.
+            return;
+        }
+        button.textContent = "Copied";
+        setTimeout(() => {
+            button.textContent = "Copy";
+        }, 1500);
+    });
+}
