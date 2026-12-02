@@ -3,50 +3,231 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>maplibre-vfx-jump — MapLibre vfxJumpTo() × VFX-JS transitions</title>
-<style>
-  :root { --ink: #16202a; --muted: #5d6b78; --line: #d5dce3; --paper: #ffffffee; --accent: #0b6e69; }
-  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
-  #map { position: fixed; inset: 0; background: #dfe6ea; }
-  /* Above the VFX-JS overlay canvas, so the controls stay sharp during a run. */
-  #panel { position: fixed; top: 12px; left: 12px; z-index: 100000; width: 268px; max-height: calc(100% - 24px);
-    overflow: auto; box-sizing: border-box; padding: 14px; background: var(--paper); border: 1px solid var(--line);
-    border-radius: 10px; box-shadow: 0 6px 24px #0002; backdrop-filter: blur(6px); }
-  h1 { margin: 0 0 2px; font-size: 15px; }
-  p.sub { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
-  h2 { margin: 12px 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  button { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
-    color: var(--ink); cursor: pointer; text-align: left; }
-  button:hover { border-color: var(--accent); }
-  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  select { font: inherit; width: 100%; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-  label.row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-  label.row input[type=range] { flex: 1; accent-color: var(--accent); }
-  label.row output { width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
-  #status { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px;
-    min-height: 2.8em; font-variant-numeric: tabular-nums; }
-</style>
+<meta name="color-scheme" content="dark">
+<meta name="description" content="A MapLibre GL JS plugin that adds map.vfxJumpTo(): jumpTo() with WebGL shader transitions powered by VFX-JS.">
+<title>maplibre-vfx-jump — jumpTo() with shader transitions</title>
+<link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<div id="map"></div>
-<div id="panel">
-  <h1>vfxJumpTo() transitions</h1>
-  <p class="sub">MapLibre GL JS + VFX-JS plugin demo</p>
+<div id="backdrop" aria-hidden="true"></div>
+<header class="top">
+  <a class="brand" href="#top">maplibre-vfx-jump</a>
+  <nav aria-label="Sections">
+    <a href="#demo">Demo</a>
+    <a href="#get-started">Get started</a>
+    <a href="#api">API</a>
+    <a href="#vfx-js">VFX-JS</a>
+    <a class="gh" href="https://github.com/yutannihilation/maplibre-vfx-jump">GitHub</a>
+  </nav>
+</header>
 
-  <h2>Transition</h2>
-  <select id="transition" aria-label="Transition"></select>
-  <label class="row">Duration
-    <input id="duration" type="range" min="0.3" max="2.5" step="0.1" value="1">
-    <output id="durationOut">1.0s</output>
-  </label>
-  <label class="row"><input id="random" type="checkbox"> Random transition per jump</label>
+<main id="top">
+  <section class="hero">
+    <p class="eyebrow">MapLibre GL JS plugin · powered by VFX-JS</p>
+    <h1 class="logo" id="logo" aria-label="maplibre-vfx-jump">
+      <span aria-hidden="true">maplibre-</span><span aria-hidden="true"><span id="logo-vfx">vfx</span>-jump</span>
+    </h1>
+    <p class="tagline">
+      <code>map.jumpTo()</code> cuts. <code>map.vfxJumpTo()</code> glitches, tiles, smears and
+      pixel-sorts its way to the next place, with WebGL shader transitions.
+    </p>
+    <div class="cta">
+      <a class="button primary" href="#get-started">Get started</a>
+      <a class="button" href="https://github.com/yutannihilation/maplibre-vfx-jump">View on GitHub</a>
+    </div>
+    <div class="install">
+      <code id="install-cmd">npm install maplibre-vfx-jump</code>
+      <button type="button" class="copy" data-copy="install-cmd" aria-label="Copy install command">Copy</button>
+    </div>
+  </section>
 
-  <h2>Jump to</h2>
-  <div class="grid" id="places"></div>
+  <section id="demo" class="wide">
+    <h2><span class="num">01</span> Demo</h2>
+    <p class="lead">
+      This map jumps to a random place with a random transition every few seconds.
+      Each jump is a single <code>map.vfxJumpTo()</code> call.
+    </p>
+    <figure class="stage">
+      <div id="map"></div>
+      <figcaption class="hud">
+        <dl>
+          <div><dt>Place</dt><dd id="hud-place">Sapporo</dd></div>
+          <div><dt>Transition</dt><dd id="hud-transition">—</dd></div>
+        </dl>
+        <div class="hud-actions">
+          <button type="button" id="jump-now">Jump now</button>
+          <button type="button" id="toggle">Pause</button>
+        </div>
+        <div class="progress" aria-hidden="true"><i id="progress"></i></div>
+      </figcaption>
+    </figure>
+    <pre class="code call"><code id="hud-code">await map.vfxJumpTo(camera, { transition });</code></pre>
+  </section>
 
-  <div id="status">Loading map…</div>
-</div>
+  <section id="get-started">
+    <h2><span class="num">02</span> Get started</h2>
+    <p class="lead">Install the plugin next to MapLibre GL JS and VFX-JS.</p>
+    <div class="install block">
+      <code id="install-full">npm install maplibre-vfx-jump maplibre-gl @vfx-js/core</code>
+      <button type="button" class="copy" data-copy="install-full" aria-label="Copy install command with peer dependencies">Copy</button>
+    </div>
+    <p>
+      <code>@vfx-js/transitions</code> is optional. It ships the ready-made presets used in the demo
+      above (Glitch, Tile, PixelScan, Datamosh and more).
+    </p>
+    <div class="install block">
+      <code id="install-transitions">npm install @vfx-js/transitions</code>
+      <button type="button" class="copy" data-copy="install-transitions" aria-label="Copy install command for transitions">Copy</button>
+    </div>
+
+    <h3>Add the control, then jump</h3>
+    <p>
+      <code>VfxJumpControl</code> is a regular MapLibre <code>IControl</code>. Adding it gives the map a
+      <code>vfxJumpTo()</code> method; <code>jumpTo()</code> itself is left untouched.
+    </p>
+    <pre class="code"><code data-highlight>import * as maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { Glitch, Tile } from "@vfx-js/transitions";
+import { VfxJumpControl } from "maplibre-vfx-jump";
+
+const map = new maplibregl.Map({
+    container: "map",
+    style: "https://tiles.openfreemap.org/styles/liberty",
+    center: [141.3545, 43.0621],
+    zoom: 11.5,
+});
+
+// Adds map.vfxJumpTo(). Without `transition`, it defaults to Crossfade.
+map.addControl(new VfxJumpControl({ transition: Glitch, duration: 0.8 }));
+
+// Jump with the default transition
+await map.vfxJumpTo({ center: [139.7671, 35.6812], zoom: 13 });
+
+// Or pick a transition and its params per call
+await map.vfxJumpTo(
+    { center: [2.3376, 48.8606], zoom: 13.5 },
+    { transition: Tile, params: { shape: "hex", count: 14 }, duration: 1.0 },
+);</code></pre>
+    <p>
+      Since it is an <code>IControl</code>, it is cleaned up by <code>map.removeControl()</code> and
+      <code>map.remove()</code>, and it fits framework wrappers such as react-map-gl's
+      <code>useControl()</code>.
+    </p>
+
+    <h3>How a jump works</h3>
+    <ol class="steps">
+      <li><b>Hold.</b> The current map frame is captured into a WebGL texture and kept on screen.</li>
+      <li><b>Jump.</b> <code>map.jumpTo()</code> runs underneath while the destination tiles load.</li>
+      <li><b>Mix.</b> When the map is idle, the destination is captured once and the shader blends the two textures.</li>
+    </ol>
+    <p>
+      The map canvas is handed to VFX-JS as it is, so nothing in the DOM is wrapped or moved, and
+      <code>preserveDrawingBuffer: true</code> is not needed.
+    </p>
+  </section>
+
+  <section id="api">
+    <h2><span class="num">03</span> API</h2>
+    <h3><code>new VfxJumpControl(options?)</code></h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>transition</code></td><td><code>Crossfade</code></td><td>A VFX-JS transition class or instance. <code>null</code> cuts without animating.</td></tr>
+          <tr><td><code>params</code></td><td>—</td><td>Constructor params, when <code>transition</code> is a class.</td></tr>
+          <tr><td><code>duration</code></td><td><code>0.8</code></td><td>Animation length in seconds. <code>0</code> cuts immediately.</td></tr>
+          <tr><td><code>ease</code></td><td><code>"smoothstep"</code></td><td><code>"smoothstep"</code>, <code>"linear"</code>, or a function <code>(x) =&gt; number</code>. A transition's own <code>ease</code> wins over the default.</td></tr>
+          <tr><td><code>settleTimeout</code></td><td><code>2000</code></td><td>Longest wait, in ms, for the map's <code>"idle"</code> event before the animation starts.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><code>map.vfxJumpTo(camera, transition?, eventData?)</code></h3>
+    <p>
+      Takes the same camera options as <code>jumpTo()</code> and returns a promise that resolves when
+      the transition ends. The second argument overrides <code>transition</code>, <code>params</code>,
+      <code>duration</code> and <code>ease</code> for that call.
+    </p>
+
+    <h3>Control members and events</h3>
+    <div class="table-wrap">
+      <table>
+        <tbody>
+          <tr><td><code>control.running</code></td><td>Whether a transition is holding or playing.</td></tr>
+          <tr><td><code>control.cancel()</code></td><td>Ends the active transition and shows the live map.</td></tr>
+          <tr><td><code>control.vfx</code></td><td>The underlying <code>VFX</code> instance while attached, otherwise <code>null</code>.</td></tr>
+          <tr><td><code>"vfxjumpstart"</code></td><td>Fired on the map with <code>{ camera }</code> when a transition starts.</td></tr>
+          <tr><td><code>"vfxjumpend"</code></td><td>Fired on the map with <code>{ camera }</code> when it completes.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      With <code>prefers-reduced-motion: reduce</code>, <code>vfxJumpTo()</code> skips the animation
+      and calls <code>jumpTo()</code> directly.
+    </p>
+  </section>
+
+  <section id="vfx-js">
+    <h2><span class="num">04</span> What is VFX-JS?</h2>
+    <p class="lead">
+      <a href="https://amagi.dev/vfx-js/">VFX-JS</a> is a JavaScript library by
+      <a href="https://github.com/fand">Amagi</a> that applies WebGL effects to HTML elements:
+      images, videos, canvases, and even plain text.
+    </p>
+    <p>
+      You point it at an element and it draws the shader result in its place. This page uses it three ways,
+      and maplibre-vfx-jump is a thin layer that connects the second one to MapLibre's camera.
+    </p>
+    <div class="cards">
+      <article>
+        <h3>Effects</h3>
+        <p>
+          The logo at the top of this page is ordinary HTML text, drawn as holographic foil by
+          <a href="https://amagi.dev/vfx-js/docs/effects/HoloEffect/"><code>HoloEffect</code></a>
+          from <code>@vfx-js/effects</code>. Move the pointer over it to tilt the foil.
+        </p>
+      </article>
+      <article>
+        <h3>Transitions</h3>
+        <p>
+          <code>@vfx-js/transitions</code> has shader transitions that blend one frame into another.
+          The demo map plays them between the old and the new camera position.
+        </p>
+      </article>
+      <article>
+        <h3>Your own shaders</h3>
+        <p>
+          The CRT glitch that flickers behind this page and across the letters "vfx" now and then
+          is one small custom effect. A custom VFX-JS <code>Transition</code> works with
+          <code>vfxJumpTo()</code> as it is.
+        </p>
+      </article>
+    </div>
+    <pre class="code"><code data-highlight>import { VFX } from "@vfx-js/core";
+import { HoloEffect } from "@vfx-js/effects";
+
+const vfx = new VFX();
+await vfx.add(document.querySelector("h1"), {
+    effect: new HoloEffect({ holo: [HoloEffect.looks.card, { material: "prism" }] }),
+});</code></pre>
+    <div class="cta">
+      <a class="button" href="https://amagi.dev/vfx-js/">VFX-JS website</a>
+      <a class="button" href="https://github.com/fand/vfx-js">fand/vfx-js on GitHub</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>
+    <a href="https://github.com/yutannihilation/maplibre-vfx-jump">yutannihilation/maplibre-vfx-jump</a>
+    · MIT License
+  </p>
+  <p class="credits">
+    Built with <a href="https://maplibre.org/">MapLibre GL JS</a> and
+    <a href="https://amagi.dev/vfx-js/">VFX-JS</a>. Map tiles by
+    <a href="https://openfreemap.org/">OpenFreeMap</a>.
+  </p>
+</footer>
 
 <script type="module" src="./main.ts"></script>
 </body>
