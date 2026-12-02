@@ -27,7 +27,10 @@ export type {
 } from "./types.js";
 
 declare module "maplibre-gl" {
-    interface Map {
+    // Augment the `MapLibreMap` export alias, not `Map`: MapLibre's bundled
+    // typings export the class as `Map$1 as Map`, so declaring `interface Map`
+    // here shadows the built-in `Map<K, V>` they use internally.
+    interface MapLibreMap {
         /**
          * Jump to a new camera position with a VFX-JS WebGL shader transition.
          * Added by `map.addControl(new VfxJumpControl(options))`.
@@ -116,7 +119,7 @@ type AttachedState = {
  *
  * @example
  * ```ts
- * import maplibregl from "maplibre-gl";
+ * import * as maplibregl from "maplibre-gl";
  * import { Glitch, Tile } from "@vfx-js/transitions";
  * import { VfxJumpControl } from "maplibre-vfx-jump";
  *

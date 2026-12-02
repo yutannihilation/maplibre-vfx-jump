@@ -19,12 +19,12 @@ npm install maplibre-vfx-jump maplibre-gl @vfx-js/core
 npm install @vfx-js/transitions
 ```
 
-Requires `@vfx-js/core >= 1.7.0`.
+Requires `maplibre-gl >= 6.0.0` and `@vfx-js/core >= 1.7.0`.
 
 ## Usage
 
 ```ts
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { Glitch, Tile } from "@vfx-js/transitions";
 import { VfxJumpControl } from "maplibre-vfx-jump";
 

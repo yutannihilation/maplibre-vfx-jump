@@ -37,10 +37,19 @@
     "jumpTo"
   ],
   "license": "MIT",
+  "author": "Hiroaki Yutani",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yutannihilation/maplibre-vfx-jump.git"
+  },
+  "homepage": "https://yutannihilation.github.io/maplibre-vfx-jump/",
+  "bugs": {
+    "url": "https://github.com/yutannihilation/maplibre-vfx-jump/issues"
+  },
   "peerDependencies": {
     "@vfx-js/core": ">=1.7.0",
     "@vfx-js/transitions": ">=0.1.0",
-    "maplibre-gl": ">=4.0.0"
+    "maplibre-gl": ">=6.0.0"
   },
   "peerDependenciesMeta": {
     "@vfx-js/transitions": {
