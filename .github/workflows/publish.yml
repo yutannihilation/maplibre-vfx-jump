@@ -48,6 +48,6 @@ jobs:
           version="$(node -p 'require("./package.json").version')"
           # Strip build metadata; a "-" left over marks a prerelease.
           case "${version%%+*}" in
-            *-*) npm publish --tag next ;;
-            *) npm publish ;;
+            *-*) pnpm publish --no-git-checks --tag next ;;
+            *) pnpm publish --no-git-checks ;;
           esac
