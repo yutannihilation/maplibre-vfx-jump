@@ -41,24 +41,6 @@ code { font-family: var(--mono); font-size: 0.9em; }
 /* Empty viewport-sized element that the backdrop glitch is drawn on, behind the content. */
 #backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 
-/* Header */
-.top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1.5rem;
-    max-width: 76rem;
-    margin: 0 auto;
-    padding: 1.25rem 1.5rem;
-    font-size: 0.9rem;
-}
-.brand { font-family: var(--mono); font-weight: 700; color: var(--ink); text-decoration: none; }
-.top nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
-.top nav a { color: var(--muted); text-decoration: none; }
-.top nav a:hover { color: var(--ink); }
-.top nav a.gh { color: var(--ink); }
-
 /* Layout */
 main > section {
     max-width: var(--measure);
@@ -94,13 +76,6 @@ main > section.hero {
     max-width: 76rem;
     padding-top: clamp(2rem, 6vw, 5rem);
     text-align: center;
-}
-.eyebrow {
-    margin: 0 0 1rem;
-    font: 600 0.78rem var(--mono);
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted);
 }
 .logo {
     display: block;
