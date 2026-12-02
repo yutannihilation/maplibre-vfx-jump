@@ -1,6 +1,6 @@
 {
   "name": "maplibre-vfx-jump",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "MapLibre GL JS plugin that adds map.vfxJumpTo() with WebGL shader transitions powered by VFX-JS",
   "type": "module",
   "sideEffects": false,
