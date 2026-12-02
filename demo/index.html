@@ -146,7 +146,7 @@ await map.vfxJumpTo(
           <tr><td><code>control.cancel()</code></td><td>Ends the active transition and shows the live map.</td></tr>
           <tr><td><code>control.vfx</code></td><td>The underlying <code>VFX</code> instance while attached, otherwise <code>null</code>.</td></tr>
           <tr><td><code>"vfxjumpstart"</code></td><td>Fired on the map with <code>{ camera }</code> when a transition starts.</td></tr>
-          <tr><td><code>"vfxjumpend"</code></td><td>Fired on the map with <code>{ camera }</code> when it completes.</td></tr>
+          <tr><td><code>"vfxjumpend"</code></td><td>Fired on the map with <code>{ camera }</code> when it ends: played through, interrupted by another jump, or cancelled. Every <code>"vfxjumpstart"</code> is followed by exactly one.</td></tr>
         </tbody>
       </table>
     </div>

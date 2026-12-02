@@ -6,10 +6,11 @@ import {
     type TransitionEase,
     type TransitionRun,
 } from "@vfx-js/core";
-import type { IControl, JumpToOptions, Map as MapLibreMap } from "maplibre-gl";
+import type { IControl, JumpToOptions, Map as MapLibreMap, Subscription } from "maplibre-gl";
 import { JumpEffect } from "./jump-effect.js";
 import type {
     VfxJumpControlOptions,
+    VfxJumpEvent,
     VfxJumpToFn,
     VfxJumpTransition,
     VfxJumpTransitionOptions,
@@ -36,8 +37,17 @@ declare module "maplibre-gl" {
          * Added by `map.addControl(new VfxJumpControl(options))`.
          */
         vfxJumpTo: VfxJumpToFn;
+
+        // MapLibre's own `on()` / `once()` / `off()` only accept its built-in
+        // event names, so the plugin's events are added as overloads.
+        on(type: VfxJumpEventType, listener: (ev: VfxJumpEvent) => void): Subscription;
+        once(type: VfxJumpEventType, listener: (ev: VfxJumpEvent) => void): this;
+        once(type: VfxJumpEventType): Promise<VfxJumpEvent>;
+        off(type: VfxJumpEventType, listener: (ev: VfxJumpEvent) => void): this;
     }
 }
+
+type VfxJumpEventType = "vfxjumpstart" | "vfxjumpend";
 
 const DEFAULTS = {
     transition: Crossfade as VfxJumpTransition | null,
@@ -89,7 +99,7 @@ type CachedTransition = {
 
 function fireVfxEvent(
     map: MapLibreMap,
-    type: "vfxjumpstart" | "vfxjumpend",
+    type: VfxJumpEventType,
     camera: JumpToOptions,
 ): void {
     (map.fire as (eventType: string, properties?: Record<string, unknown>) => unknown)(
@@ -237,6 +247,7 @@ export class VfxJumpControl<T extends VfxJumpTransition = typeof Crossfade> impl
             eventData: Record<string, unknown> | undefined,
             transition: Transition,
             spec: ResolvedSpec,
+            onEnd: () => void,
         ): Promise<void> {
             return new Promise<void>((resolve) => {
                 const durationMs = spec.duration * 1000;
@@ -303,6 +314,7 @@ export class VfxJumpControl<T extends VfxJumpTransition = typeof Crossfade> impl
                     // One idle render clears the VFX overlay canvas.
                     vfx.render();
                     resolve();
+                    onEnd();
                 };
 
                 finishCurrent = finish;
@@ -390,23 +402,50 @@ export class VfxJumpControl<T extends VfxJumpTransition = typeof Crossfade> impl
             }
 
             lock();
-            fireVfxEvent(map, "vfxjumpstart", camera);
-            try {
-                await play(id, camera, eventData, instanceOf(spec), spec);
-            } finally {
-                // Only unlock and fire end if no newer jump superseded this one.
+            // Runs once, as soon as the transition ends for any reason (played
+            // through, interrupted by another jump, cancelled, or removed), so
+            // every "vfxjumpstart" is followed by exactly one "vfxjumpend".
+            let ended = false;
+            const end = (): void => {
+                if (ended) {
+                    return;
+                }
+                ended = true;
+                // If `seq` has moved on, a newer jump owns the lock, or
+                // cancel() has released it already.
                 if (id === seq) {
                     unlock();
-                    fireVfxEvent(map, "vfxjumpend", camera);
                 }
+                try {
+                    fireVfxEvent(map, "vfxjumpend", camera);
+                } catch (error) {
+                    // This can run inside another jump, cancel() or onRemove().
+                    // Report a listener's error without breaking that caller.
+                    queueMicrotask(() => {
+                        throw error;
+                    });
+                }
+            };
+            try {
+                fireVfxEvent(map, "vfxjumpstart", camera);
+                // A "vfxjumpstart" listener may have cancelled this jump,
+                // started another one, or removed the control.
+                if (removed || id !== seq) {
+                    return;
+                }
+                await play(id, camera, eventData, instanceOf(spec), spec, end);
+            } finally {
+                end();
             }
         };
 
         map.vfxJumpTo = vfxJumpTo;
 
         const cancel = (): void => {
-            seq++;
+            // End the running transition first, so it unlocks and fires
+            // "vfxjumpend"; then drop any jump still waiting to start.
             finishCurrent?.();
+            seq++;
             effect.end();
             if (!removed) {
                 vfx.render();

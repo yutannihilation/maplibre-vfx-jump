@@ -99,7 +99,7 @@ Takes the same camera options as `jumpTo()` and returns a promise that resolves 
 | `control.cancel()` | Ends the active transition and shows the live map. |
 | `control.vfx` | The underlying `VFX` instance while attached, otherwise `null`. |
 | `"vfxjumpstart"` | Fired on the map with `{ camera }` when a transition starts. |
-| `"vfxjumpend"` | Fired on the map with `{ camera }` when it completes. |
+| `"vfxjumpend"` | Fired on the map with `{ camera }` when it ends: played through, interrupted by another jump, or cancelled. Every `"vfxjumpstart"` is followed by exactly one. |
 
 With `prefers-reduced-motion: reduce`, `vfxJumpTo()` skips the animation and calls `jumpTo()` directly.
 
