@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      # OIDC for npm trusted publishing.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # Node 24 bundles npm >= 11.5.1, required for OIDC trusted publishing.
+          # Never restore caches into a job that can publish (omit `cache: pnpm`).
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check that the tag matches package.json
+        run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json $version" >&2
+            exit 1
+          fi
+
+      - run: pnpm run build
+
+      - run: pnpm run typecheck
+
+      - run: pnpm run test
+
+      - name: Publish
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          # Strip build metadata; a "-" left over marks a prerelease.
+          case "${version%%+*}" in
+            *-*) npm publish --tag next ;;
+            *) npm publish ;;
+          esac
