@@ -263,7 +263,7 @@ map.once("idle", () => {
 // --- Code blocks ---------------------------------------------------------------
 
 const TOKEN =
-    /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b(import|from|const|new|await)\b|(-?\b\d+(?:\.\d+)?\b)/gm;
+    /(\/\/.*$)|("(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)|\b(import|from|const|new|await|class|extends|return|this)\b|(-?\b\d+(?:\.\d+)?\b)/gm;
 const TOKEN_CLASSES = ["tok-c", "tok-s", "tok-k", "tok-n"];
 
 function highlight(code: HTMLElement): void {

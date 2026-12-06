@@ -103,6 +103,44 @@ await map.vfxJumpTo(
       <code>useControl()</code>.
     </p>
 
+    <h3>Write your own GLSL transition</h3>
+    <p>
+      Subclass <code>ShaderTransition</code> from <code>@vfx-js/core</code> and implement
+      <code>vec4 transition(vec2 uv, float t)</code>, where <code>uv</code> is normalized map
+      coordinates in <code>[0, 1]</code> (origin at bottom-left) and <code>t</code> is eased
+      progress from <code>0</code> to <code>1</code>. VFX-JS provides <code>readFrom(uv)</code> and
+      <code>readTo(uv)</code> for the old and new frames, plus <code>resolution</code> and
+      <code>time</code> uniforms, and passes <code>params</code> through <code>uniforms()</code>.
+    </p>
+    <pre class="code"><code data-highlight>import { ShaderTransition } from "@vfx-js/core";
+
+class CircleWipe extends ShaderTransition&lt;{ softness?: number }&gt; {
+    name = "circle-wipe";
+    frag = `
+uniform float softness;
+
+vec4 transition(vec2 uv, float t) {
+    vec2 aspect = vec2(resolution.x / resolution.y, 1.0);
+    float d = length((uv - 0.5) * aspect);
+    float edge = t * (length(0.5 * aspect) + softness);
+    float mask = 1.0 - smoothstep(edge - softness, edge, d);
+    return mix(readFrom(uv), readTo(uv), mask);
+}
+`;
+    uniforms() {
+        return { softness: Math.max(0.001, this.params.softness ?? 0.12) };
+    }
+}
+
+await map.vfxJumpTo(
+    { center: [139.7671, 35.6812], zoom: 13 },
+    { transition: CircleWipe, params: { softness: 0.2 }, duration: 1.0 },
+);</code></pre>
+    <p>
+      Shaders from <a href="https://gl-transitions.com/">GL Transitions</a> also work via
+      <code>createGLTransition()</code> from <code>@vfx-js/transitions</code>.
+    </p>
+
     <h3>How a jump works</h3>
     <ol class="steps">
       <li><b>Hold.</b> The current map frame is captured into a WebGL texture and kept on screen.</li>
