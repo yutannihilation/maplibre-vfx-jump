@@ -80,8 +80,8 @@ main > section.hero {
 .logo {
     display: block;
     width: fit-content;
-    margin: 0 auto;
-    padding: 0.08em 0.06em 0.14em;
+    margin: clamp(1.5rem, 4vw, 3.5rem) auto clamp(2rem, 5vw, 4rem);
+    padding: 0.1em 0.08em 0.28em;
     font: 900 clamp(3.2rem, 15.5vw, 13rem) / 0.92 var(--sans);
     letter-spacing: -0.055em;
     /* Shown as is when WebGL or motion is unavailable; HoloEffect reads it as the foil's shape and ink. */

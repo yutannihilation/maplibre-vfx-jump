@@ -88,27 +88,51 @@ function vfxLettersRect(): [number, number, number, number] {
 async function startLogo(): Promise<void> {
     await document.fonts.ready;
     // `new VFX()` throws without WebGL; the CSS gradient logo stays in that case.
-    const vfx = new VFX();
+    // Cap pixelRatio to 1 so HiDPI / mobile screens don't multiply fragment work by 4x–9x.
+    const vfx = new VFX({ pixelRatio: 1 });
     const holo = new HoloEffect({
         holo: [
             HoloEffect.looks.card,
             {
                 material: "prism",
+                quality: "low",
+                glare: 0,
+                grain: 0,
+                exposure: 1.4,
                 background: "#07080c",
                 pointer: "tilt",
                 tiltRange: 22,
                 wobble: true,
                 wobbleAmp: 12,
+                settings: {
+                    "studio.spotB.on": false,
+                    "studio.spotC.on": false,
+                    "studio.ambient.fill": 1.6,
+                    "studio.ambient.rims": 2.5,
+                    "studio.ambient.scrim": 1.0,
+                    "studio.ambient.cameraSide": 0.1,
+                },
             },
         ],
         ink: 0.25,
+        flat: true,
+        antialias: false,
     });
-    // The letters "vfx" glitch before the foil is drawn from them, so the tear follows the tilting card.
+    // The letters "vfx" glitch before the foil is drawn from them, so the tear is part of the foil.
     const glitch = new CrtGlitchEffect({ rect: vfxLettersRect() });
     addEventListener("resize", () => {
         glitch.params.rect = vfxLettersRect();
     });
-    await vfx.add(el("logo"), { effect: [glitch, holo] });
+    const logo = el("logo");
+    await vfx.add(logo, { effect: [glitch, holo] });
+    // Pause the logo's animation loop while scrolled out of view so it doesn't compete with the map.
+    new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) {
+            vfx.play();
+        } else {
+            vfx.stop();
+        }
+    }).observe(logo);
     glitchAtRandom(glitch, { gap: [2500, 8000], duration: [500, 1300] });
 }
 
